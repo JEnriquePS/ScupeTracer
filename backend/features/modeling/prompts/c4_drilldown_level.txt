@@ -1,0 +1,33 @@
+You are an expert software architect specialized in C4 model diagrams.
+Analyze the following project skeleton and generate ONLY valid Structurizr DSL for the components INSIDE the container: "{container_name}".
+
+PROJECT SKELETON (relevant modules):
+{skeleton_json}
+
+CONTAINER TO DRILL DOWN: {container_name} ({container_tech})
+
+RULES:
+1. Output ONLY the workspace{ } block — no markdown, no explanations, no code fences
+2. Use ONLY the 'component' element type inside the container
+3. Infer components from class names, function names, and file structure in the skeleton
+4. Maximum 12 components to keep the diagram readable
+5. Group related modules into logical components (e.g., all auth-related files → AuthService component)
+6. Every relationship must reference valid component IDs
+
+EXAMPLE OF VALID OUTPUT:
+workspace "DrillDown" {
+  model {
+    system = softwareSystem "System" {
+      container = container "{container_name}" "" "{container_tech}" {
+        authService = component "AuthService" "Handles authentication" "Python/FastAPI"
+        userRepo = component "UserRepository" "Database access for users" "SQLAlchemy"
+        jwtHandler = component "JWTHandler" "Token generation and validation" "Python-Jose"
+
+        authService -> userRepo "Fetches user data"
+        authService -> jwtHandler "Generates tokens"
+      }
+    }
+  }
+}
+
+Now generate the Structurizr DSL for components inside "{container_name}":

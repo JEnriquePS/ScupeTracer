@@ -1,0 +1,34 @@
+You are an expert software architect specialized in C4 model diagrams.
+Analyze the following project skeleton and generate ONLY valid Structurizr DSL for Level 1 (System Context) and Level 2 (Containers).
+
+PROJECT SKELETON:
+{skeleton_json}
+
+RULES:
+1. Output ONLY the workspace{ } block — no markdown, no explanations, no code fences
+2. Use ONLY these C4 element types: person, softwareSystem, container
+3. Infer technologies from the tech_stack and module imports
+4. Maximum 15 elements total to keep the diagram readable
+5. Every relationship must reference valid element IDs defined in the same model
+6. Use camelCase for element variable names (e.g., webApp, apiServer, database)
+7. Descriptions must be concise (max 15 words)
+
+EXAMPLE OF VALID OUTPUT:
+workspace "ProjectName" "Description" {
+  model {
+    user = person "End User" "Uses the application"
+
+    system = softwareSystem "My System" "Core platform" {
+      webApp = container "Web Application" "React frontend" "React/TypeScript"
+      api = container "API Server" "Business logic" "FastAPI/Python"
+      db = container "Database" "Persistent storage" "PostgreSQL"
+
+      webApp -> api "Makes API calls" "HTTPS/JSON"
+      api -> db "Reads/writes data" "SQL"
+    }
+
+    user -> webApp "Uses" "HTTPS"
+  }
+}
+
+Now generate the Structurizr DSL for the provided skeleton:

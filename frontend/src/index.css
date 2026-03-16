@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface-base: oklch(0.145 0 0);
+  --color-surface-elevated: oklch(0.205 0 0);
+  --color-surface-floating: oklch(0.269 0 0);
+  --color-text-primary: oklch(0.985 0 0);
+  --color-text-secondary: oklch(0.708 0 0);
+  --color-text-muted: oklch(0.556 0 0);
+  --color-border-default: oklch(0.269 0 0);
+  --color-border-subtle: oklch(0.205 0 0);
+  --color-brand-primary: oklch(0.623 0.214 259.815);
+  --color-brand-secondary: oklch(0.488 0.243 264.376);
+  --color-c4-person: oklch(0.488 0.243 264.376);
+  --color-c4-system: oklch(0.623 0.214 259.815);
+  --color-c4-container: oklch(0.546 0.245 262.881);
+  --color-c4-component: oklch(0.424 0.199 265.638);
+  --color-success: oklch(0.723 0.219 149.579);
+  --color-error: oklch(0.637 0.237 25.331);
+  --color-warning: oklch(0.795 0.184 86.047);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-surface-base);
+  color: var(--color-text-primary);
+  font-family: system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* React Flow custom styles */
+.react-flow__node {
+  font-family: inherit;
+}
+
+.react-flow__edge-path {
+  stroke-width: 1.5;
+}

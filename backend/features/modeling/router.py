@@ -126,6 +126,7 @@ async def drilldown(request: DrillDownRequest) -> SpitResponse:
         request.container_id,
         container_name,
         container_tech,
+        request.current_level,
         request.model,
     )
     nodes, edges = ModelToReactFlowConverter.convert(inference.model)

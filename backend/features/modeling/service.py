@@ -71,24 +71,40 @@ class InferenceService:
 
     async def generate_drilldown(
         self, skeleton: dict, container_id: str, container_name: str,
-        container_tech: str, model: str | None = None
+        container_tech: str, current_level: C4Level = C4Level.CONTAINER,
+        model: str | None = None,
     ) -> ArchitectureInference:
-        """Generate Level 3 (Component) model for a specific container."""
+        """Generate the next C4 level for a given element.
+
+        current_level == CONTAINER → generates Component level (L3)
+        current_level == COMPONENT → generates Code level (L4)
+        """
         llm = self._get_llm(model)
-        prompt_template = _load_prompt("c4_drilldown_level.txt")
         skeleton_json = json.dumps(skeleton, indent=2, default=str)
         if len(skeleton_json) > 6000:
             skeleton_json = skeleton_json[:6000] + "\n... (truncated)"
 
-        prompt = (
-            prompt_template
-            .replace("{skeleton_json}", skeleton_json)
-            .replace("{container_name}", container_name)
-            .replace("{container_tech}", container_tech)
-        )
+        if current_level == C4Level.COMPONENT:
+            prompt_template = _load_prompt("c4_code_level.txt")
+            target_level = C4Level.CODE
+            prompt = (
+                prompt_template
+                .replace("{skeleton_json}", skeleton_json)
+                .replace("{component_name}", container_name)
+                .replace("{component_tech}", container_tech)
+            )
+        else:
+            prompt_template = _load_prompt("c4_drilldown_level.txt")
+            target_level = C4Level.COMPONENT
+            prompt = (
+                prompt_template
+                .replace("{skeleton_json}", skeleton_json)
+                .replace("{container_name}", container_name)
+                .replace("{container_tech}", container_tech)
+            )
 
         dsl = await self._invoke_with_retry(prompt, llm)
-        c4_model = DSLToModelConverter.convert(dsl, C4Level.COMPONENT)
+        c4_model = DSLToModelConverter.convert(dsl, target_level)
         return ArchitectureInference(dsl=dsl, model=c4_model)
 
     async def stream_c4_model(

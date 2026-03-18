@@ -1,0 +1,39 @@
+You are an expert software architect specialized in C4 model diagrams.
+Analyze the following project skeleton and generate ONLY valid Structurizr DSL for Level 4 (Code) — the classes and interfaces INSIDE the component: "{component_name}".
+
+PROJECT SKELETON (relevant modules):
+{skeleton_json}
+
+COMPONENT TO DRILL DOWN: {component_name} ({component_tech})
+
+RULES:
+1. Output ONLY the workspace{ } block — no markdown, no explanations, no code fences
+2. Use ONLY the 'component' element type to represent classes, interfaces, and abstract classes
+3. Infer classes from classNames and functionNames in the skeleton modules
+4. Maximum 10 elements to keep the diagram readable
+5. Show key dependencies: inheritance, composition, delegation, instantiation
+6. Every relationship must reference valid element IDs defined in the same model
+7. Use camelCase for element variable names (e.g., orderService, userRepo)
+8. Descriptions must be concise (max 12 words)
+
+EXAMPLE OF VALID OUTPUT:
+workspace "CodeLevel" {
+  model {
+    system = softwareSystem "System" {
+      cont = container "{component_name}" "" "{component_tech}" {
+        controller = component "OrderController" "Handles HTTP requests for orders" "FastAPI Router"
+        service = component "OrderService" "Orchestrates order business logic" "Python"
+        repo = component "OrderRepository" "Persists and retrieves order data" "SQLAlchemy"
+        domainModel = component "Order" "Immutable order domain entity" "Pydantic"
+        validator = component "OrderValidator" "Validates order input data" "Python"
+
+        controller -> service "delegates to"
+        service -> repo "persists via"
+        service -> domainModel "creates and uses"
+        service -> validator "validates input with"
+      }
+    }
+  }
+}
+
+Now generate the Structurizr DSL for Level 4 (Code) inside "{component_name}":

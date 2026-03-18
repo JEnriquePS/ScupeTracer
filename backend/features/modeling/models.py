@@ -9,6 +9,7 @@ class C4Level(IntEnum):
     CONTEXT = 1
     CONTAINER = 2
     COMPONENT = 3
+    CODE = 4
 
 
 class C4ElementType(str):
@@ -128,6 +129,7 @@ class SpitRequest(BaseModel):
 class DrillDownRequest(BaseModel):
     workspace_id: str
     container_id: str
+    current_level: C4Level = C4Level.CONTAINER
     model: str | None = None
 
 

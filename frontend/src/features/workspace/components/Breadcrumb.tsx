@@ -11,6 +11,7 @@ const LEVEL_NAMES: Record<C4Level, string> = {
   [C4Level.CONTEXT]: 'System Context',
   [C4Level.CONTAINER]: 'Containers',
   [C4Level.COMPONENT]: 'Components',
+  [C4Level.CODE]: 'Code',
 }
 
 export function Breadcrumb({ currentLevel, levelHistory, onNavigate }: BreadcrumbProps) {

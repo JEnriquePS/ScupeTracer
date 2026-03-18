@@ -8,7 +8,7 @@ import { applyDagreLayout } from '../visualization/layoutEngine'
 import { spitArchitectureStream, drillDown } from '../visualization/api'
 import type { SpitResponse } from '../visualization/api'
 import { saveWorkspace, loadLastWorkspace } from './persistence'
-import type { RenderSnapshot } from './persistence'
+import type { LevelCache } from './persistence'
 
 interface UseWorkspaceReturn {
   nodes: C4Node[]
@@ -19,11 +19,12 @@ interface UseWorkspaceReturn {
   isLoading: boolean
   streamingContent: string
   currentDsl: string
+  levelCache: LevelCache
   initializeWorkspace: (projectPath: string, skeleton: Parameters<typeof spitArchitectureStream>[0]['skeleton']) => Promise<void>
   requestDrillDown: (containerId: string) => Promise<void>
   navigateBack: () => void
   navigateTo: (index: number) => void
-  loadRender: (snapshot: RenderSnapshot) => void
+  loadLevelCache: (cache: LevelCache, projectPath: string) => void
   levelLabel: string
   selectedModel: string
   setSelectedModel: (model: string) => void
@@ -33,6 +34,27 @@ const LEVEL_LABELS: Record<C4Level, string> = {
   [C4Level.CONTEXT]: 'Level 1: System Context',
   [C4Level.CONTAINER]: 'Level 2: Containers',
   [C4Level.COMPONENT]: 'Level 3: Components',
+  [C4Level.CODE]: 'Level 4: Code',
+}
+
+const LAYOUT_DIRECTION: Record<C4Level, 'TB' | 'LR'> = {
+  [C4Level.CONTEXT]: 'TB',
+  [C4Level.CONTAINER]: 'TB',
+  [C4Level.COMPONENT]: 'LR',
+  [C4Level.CODE]: 'LR',
+}
+
+const NEXT_LEVEL: Partial<Record<C4Level, C4Level>> = {
+  [C4Level.CONTEXT]: C4Level.CONTAINER,
+  [C4Level.CONTAINER]: C4Level.COMPONENT,
+  [C4Level.COMPONENT]: C4Level.CODE,
+}
+
+function layoutLevel(
+  data: { nodes: C4Node[]; edges: C4Edge[] },
+  level: C4Level,
+) {
+  return applyDagreLayout(data.nodes, data.edges, LAYOUT_DIRECTION[level])
 }
 
 export function useWorkspace(): UseWorkspaceReturn {
@@ -41,9 +63,9 @@ export function useWorkspace(): UseWorkspaceReturn {
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [streamingContent, setStreamingContent] = useState('')
-  const [levelHistory, setLevelHistory] = useState<C4Level[]>([])
   const [selectedModel, setSelectedModel] = useState<string>('')
   const [currentDsl, setCurrentDsl] = useState('')
+  const [levelCache, setLevelCache] = useState<LevelCache>({})
 
   // Restore last workspace from localStorage on mount
   useEffect(() => {
@@ -61,15 +83,14 @@ export function useWorkspace(): UseWorkspaceReturn {
   }, [workspaceState])
 
   const applyResponse = useCallback((response: SpitResponse, level: C4Level) => {
-    const direction = level === C4Level.COMPONENT ? 'LR' : 'TB'
-    const { nodes: layoutedNodes, edges: layoutedEdges } = applyDagreLayout(
-      response.nodes,
-      response.edges,
-      direction
-    )
-    setNodes(layoutedNodes)
-    setEdges(layoutedEdges)
+    const { nodes: laid, edges: laidEdges } = layoutLevel(response, level)
+    setNodes(laid)
+    setEdges(laidEdges)
     setCurrentDsl(response.dsl)
+    setLevelCache(prev => ({
+      ...prev,
+      [level]: { nodes: response.nodes, edges: response.edges, dsl: response.dsl },
+    }))
   }, [setNodes, setEdges])
 
   const initializeWorkspace = useCallback(async (
@@ -78,7 +99,7 @@ export function useWorkspace(): UseWorkspaceReturn {
   ) => {
     setIsLoading(true)
     setStreamingContent('')
-    setLevelHistory([])
+    setLevelCache({})
 
     try {
       const response = await spitArchitectureStream(
@@ -103,75 +124,99 @@ export function useWorkspace(): UseWorkspaceReturn {
 
   const requestDrillDown = useCallback(async (containerId: string) => {
     if (!workspaceState) return
-    setIsLoading(true)
+    const nextLevel = NEXT_LEVEL[workspaceState.currentLevel]
+    if (!nextLevel) return // already at deepest level
 
-    try {
-      const response = await drillDown({
-        workspaceId: workspaceState.projectPath,
-        containerId,
-        model: selectedModel || undefined,
-      })
-      const nextLevel = workspaceState.currentLevel === C4Level.CONTEXT
-        ? C4Level.CONTAINER
-        : C4Level.COMPONENT
-
-      applyResponse(response, nextLevel)
-      setLevelHistory(prev => [...prev, workspaceState.currentLevel])
+    const advanceLevel = () => {
       setWorkspaceState(prev => prev ? {
         ...prev,
         currentLevel: nextLevel,
         levelHistory: [...prev.levelHistory, prev.currentLevel],
       } : prev)
+    }
+
+    // Cache hit — restore instantly without calling backend
+    const cached = levelCache[nextLevel]
+    if (cached) {
+      const { nodes: laid, edges: laidEdges } = layoutLevel(cached, nextLevel)
+      setNodes(laid)
+      setEdges(laidEdges)
+      setCurrentDsl(cached.dsl)
+      advanceLevel()
+      return
+    }
+
+    // Cache miss — call backend
+    setIsLoading(true)
+    try {
+      const response = await drillDown({
+        workspaceId: workspaceState.projectPath,
+        containerId,
+        currentLevel: workspaceState.currentLevel,
+        model: selectedModel || undefined,
+      })
+      applyResponse(response, nextLevel)
+      advanceLevel()
     } catch (err: unknown) {
       const apiErr = err as { message?: string }
       toast.error(apiErr.message ?? 'Failed to drill down into component.')
     } finally {
       setIsLoading(false)
     }
-  }, [workspaceState, applyResponse, selectedModel])
+  }, [workspaceState, levelCache, applyResponse, selectedModel, setNodes, setEdges])
 
   const navigateBack = useCallback(() => {
-    // TODO in Phase 6: restore previous level's nodes from history cache
-    setLevelHistory(prev => prev.slice(0, -1))
+    if (!workspaceState || workspaceState.levelHistory.length === 0) return
+    const previousLevel = workspaceState.levelHistory.at(-1)!
+    const cached = levelCache[previousLevel]
+    if (cached) {
+      const { nodes: laid, edges: laidEdges } = layoutLevel(cached, previousLevel)
+      setNodes(laid)
+      setEdges(laidEdges)
+      setCurrentDsl(cached.dsl)
+    }
     setWorkspaceState(prev => {
       if (!prev || prev.levelHistory.length === 0) return prev
-      const previousLevel = prev.levelHistory[prev.levelHistory.length - 1]
       return {
         ...prev,
         currentLevel: previousLevel,
         levelHistory: prev.levelHistory.slice(0, -1),
       }
     })
-  }, [])
+  }, [workspaceState, levelCache, setNodes, setEdges])
 
   const navigateTo = useCallback((index: number) => {
-    // index = position in allLevels array (levelHistory + current)
     setWorkspaceState(prev => {
       if (!prev) return prev
       const allLevels = [...prev.levelHistory, prev.currentLevel]
-      if (index >= allLevels.length - 1) return prev // already at target
+      if (index >= allLevels.length - 1) return prev
       const targetLevel = allLevels[index]
+      const cached = levelCache[targetLevel]
+      if (cached) {
+        const { nodes: laid, edges: laidEdges } = layoutLevel(cached, targetLevel)
+        setNodes(laid)
+        setEdges(laidEdges)
+        setCurrentDsl(cached.dsl)
+      }
       return {
         ...prev,
         currentLevel: targetLevel,
         levelHistory: allLevels.slice(0, index),
       }
     })
-  }, [])
+  }, [levelCache, setNodes, setEdges])
 
-  const loadRender = useCallback((snapshot: RenderSnapshot) => {
-    const direction = snapshot.currentLevel === C4Level.COMPONENT ? 'LR' : 'TB'
-    const { nodes: laid, edges: laidEdges } = applyDagreLayout(
-      snapshot.nodes,
-      snapshot.edges,
-      direction,
-    )
+  const loadLevelCache = useCallback((cache: LevelCache, projectPath: string) => {
+    const firstLevel = Math.min(...Object.keys(cache).map(Number)) as C4Level
+    const first = cache[firstLevel]!
+    const { nodes: laid, edges: laidEdges } = layoutLevel(first, firstLevel)
     setNodes(laid)
     setEdges(laidEdges)
-    setCurrentDsl(snapshot.dsl)
+    setCurrentDsl(first.dsl)
+    setLevelCache(cache)
     setWorkspaceState({
-      projectPath: snapshot.projectPath,
-      currentLevel: snapshot.currentLevel,
+      projectPath,
+      currentLevel: firstLevel,
       levelHistory: [],
       model: null,
     })
@@ -189,11 +234,12 @@ export function useWorkspace(): UseWorkspaceReturn {
     isLoading,
     streamingContent,
     currentDsl,
+    levelCache,
     initializeWorkspace,
     requestDrillDown,
     navigateBack,
     navigateTo,
-    loadRender,
+    loadLevelCache,
     levelLabel,
     selectedModel,
     setSelectedModel,

@@ -1,6 +1,17 @@
 import type { WorkspaceState, C4Level } from '../../core/types'
 import type { C4Node, C4Edge } from '../visualization/types'
 
+// --- Snapshot types ---
+
+export interface LevelData {
+  nodes: C4Node[]
+  edges: C4Edge[]
+  dsl: string
+}
+
+export type LevelCache = Partial<Record<C4Level, LevelData>>
+
+/** v1: single-level snapshot (used by Option A multi-file import) */
 export interface RenderSnapshot {
   version: 1
   projectPath: string
@@ -11,21 +22,28 @@ export interface RenderSnapshot {
   dsl: string
 }
 
+/** v2: all cached levels in one file (exported by the Export button) */
+export interface RenderSnapshotV2 {
+  version: 2
+  projectPath: string
+  exportedAt: string
+  currentLevel: C4Level
+  levels: LevelCache
+}
+
+// --- Export ---
+
 export function exportRenderToFile(
-  nodes: C4Node[],
-  edges: C4Edge[],
-  dsl: string,
-  level: C4Level,
+  levelCache: LevelCache,
+  currentLevel: C4Level,
   projectPath: string,
 ): void {
-  const snapshot: RenderSnapshot = {
-    version: 1,
+  const snapshot: RenderSnapshotV2 = {
+    version: 2,
     projectPath,
     exportedAt: new Date().toISOString(),
-    currentLevel: level,
-    nodes,
-    edges,
-    dsl,
+    currentLevel,
+    levels: levelCache,
   }
   const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -37,21 +55,34 @@ export function exportRenderToFile(
   URL.revokeObjectURL(url)
 }
 
-export async function importRenderFromFile(file: File): Promise<RenderSnapshot> {
-  const text = await file.text()
-  const data = JSON.parse(text) as Record<string, unknown>
+// --- Import ---
+
+/** Parse a v1 single-level .scupe.json (used in tab "Por niveles") */
+export async function importV1File(file: File): Promise<RenderSnapshot> {
+  const data = JSON.parse(await file.text()) as Record<string, unknown>
   if (data.version !== 1 || !data.nodes || !data.edges) {
-    throw new Error('Invalid render file')
+    throw new Error(`"${file.name}" is not a valid v1 render file`)
   }
   return data as unknown as RenderSnapshot
 }
+
+/** Parse a v2 multi-level .scupe.json (used in tab "Archivo único") */
+export async function importV2File(file: File): Promise<RenderSnapshotV2> {
+  const data = JSON.parse(await file.text()) as Record<string, unknown>
+  if (data.version !== 2 || !data.levels) {
+    throw new Error(`"${file.name}" is not a valid v2 render file`)
+  }
+  return data as unknown as RenderSnapshotV2
+}
+
+// --- Workspace localStorage persistence ---
 
 const STORAGE_KEY = 'scupetracer_workspace'
 const MAX_STORED = 5
 
 interface StoredWorkspace {
   projectPath: string
-  lastSeen: string // ISO date
+  lastSeen: string
   state: WorkspaceState
 }
 

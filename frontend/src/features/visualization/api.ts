@@ -17,6 +17,7 @@ export interface SpitResponse {
 export interface DrillDownRequest {
   workspaceId: string
   containerId: string
+  currentLevel: C4Level
   model?: string
 }
 

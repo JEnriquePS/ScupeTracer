@@ -3,6 +3,7 @@ export enum C4Level {
   CONTEXT = 1,
   CONTAINER = 2,
   COMPONENT = 3,
+  CODE = 4,
 }
 
 // C4 element types

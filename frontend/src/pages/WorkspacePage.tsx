@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, ArrowLeft, Code2, Upload, Download } from 'lucide-react'
 import { toast } from 'sonner'
-import { exportRenderToFile, importRenderFromFile } from '../features/workspace/persistence'
 import { Canvas } from '../features/workspace/components/Canvas'
 import { Breadcrumb } from '../features/workspace/components/Breadcrumb'
+import { ImportModal } from '../features/workspace/components/ImportModal'
 import { FolderSelector } from '../features/discovery/components/FolderSelector'
 import { HealthIndicator } from '../features/health/HealthIndicator'
 import { ModelSelector } from '../features/health/ModelSelector'
 import { useWorkspace } from '../features/workspace/hooks'
+import { exportRenderToFile } from '../features/workspace/persistence'
+import type { LevelCache } from '../features/workspace/persistence'
 import type { ScanResponse } from '../features/discovery/api'
 
 function StreamingPreview({ content }: { content: string }) {
@@ -40,7 +42,7 @@ interface WorkspacePageProps {
 }
 
 export function WorkspacePage({ onOpenDSLEditor }: WorkspacePageProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [showImportModal, setShowImportModal] = useState(false)
 
   const {
     nodes,
@@ -51,38 +53,30 @@ export function WorkspacePage({ onOpenDSLEditor }: WorkspacePageProps) {
     isLoading,
     streamingContent,
     currentDsl,
+    levelCache,
     initializeWorkspace,
     requestDrillDown,
     navigateBack,
     navigateTo,
-    loadRender,
+    loadLevelCache,
     levelLabel,
     selectedModel,
     setSelectedModel,
   } = useWorkspace()
 
-  const handleExport = useCallback(() => {
-    if (!workspaceState) return
-    exportRenderToFile(nodes, edges, currentDsl, workspaceState.currentLevel, workspaceState.projectPath)
-  }, [nodes, edges, currentDsl, workspaceState])
-
-  const handleImportFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    try {
-      const snapshot = await importRenderFromFile(file)
-      loadRender(snapshot)
-      toast.success('Render imported successfully')
-    } catch {
-      toast.error('Failed to import render file')
-    } finally {
-      e.target.value = ''
-    }
-  }, [loadRender])
-
   const handleScanComplete = useCallback(async (result: ScanResponse) => {
     await initializeWorkspace(result.file_tree.root_path, result.skeleton)
   }, [initializeWorkspace])
+
+  const handleExport = useCallback(() => {
+    if (!workspaceState) return
+    exportRenderToFile(levelCache, workspaceState.currentLevel, workspaceState.projectPath)
+  }, [levelCache, workspaceState])
+
+  const handleImportLoad = useCallback((cache: LevelCache, projectPath: string) => {
+    loadLevelCache(cache, projectPath)
+    toast.success('Render imported successfully')
+  }, [loadLevelCache])
 
   const hasCanvas = nodes.length > 0
   const showBackButton = (workspaceState?.levelHistory?.length ?? 0) > 0
@@ -105,16 +99,8 @@ export function WorkspacePage({ onOpenDSLEditor }: WorkspacePageProps) {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            className="hidden"
-            aria-hidden="true"
-            onChange={handleImportFile}
-          />
           <button
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => setShowImportModal(true)}
             className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium border border-[var(--color-border-default)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer min-h-[32px]"
             aria-label="Import render from file"
           >
@@ -199,6 +185,12 @@ export function WorkspacePage({ onOpenDSLEditor }: WorkspacePageProps) {
           />
         )}
       </main>
+
+      <ImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onLoad={handleImportLoad}
+      />
     </div>
   )
 }
